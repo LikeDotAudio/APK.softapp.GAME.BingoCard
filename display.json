@@ -1,0 +1,13 @@
+{
+  "id": "Games_BingoCard",
+  "name": "Bingo Cards",
+  "icon": "🎟️",
+  "group": "Games",
+  "subGroup": "Chance",
+  "kind": "web",
+  "class": "artifact",
+  "app": "APK:Softapps/GAMES/BingoCard/index.html",
+  "description": "Three 5×5 bingo cards drawn column-wise from B 1–15 through O 61–75, with a free centre. Click to dab; four win conditions from any-one-line to full house; exports all three cards as CSV. The card half of a game whose caller is Games_Bingo.",
+  "topic": "APK.audio/Gui/Display/Games_BingoCard",
+  "autostart": false
+}
