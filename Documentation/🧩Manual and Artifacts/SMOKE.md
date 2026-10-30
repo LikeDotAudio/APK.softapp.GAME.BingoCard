@@ -13,4 +13,4 @@ Is `GAME.BingoCard` deployed? Written by `.apk.scripts/smoke.py` from the module
 
 Re-run: `python3 .apk.scripts/smoke.py PODS/POD.THIN/Softapps/GAMES/GAME.BingoCard`
 
-<!-- smoke:sig 03da57e1c254 since 2026-10-30 12:51 EDT -->
+<!-- smoke:sig 3ac9bd284d88 since 2026-10-30 12:51 EDT -->
