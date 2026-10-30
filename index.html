@@ -205,43 +205,110 @@
     <script>
         let resetCounter = 0;
 
-        /* The caller half of this game (Games_Bingo) writes its draw order to this
-           key on every draw. Same origin, no server, no bus -- localStorage IS the
-           protocol. A cell whose number has not been called cannot be dabbed, which
+        /* The caller half of this game (Games_Bingo) publishes its draw order,
+           {"drawn":[…],"at":<ms>}, two ways and this page reads both:
+
+             THE BUS   retained on DRAWN_TOPIC, so these cards join a caller on
+                       another machine, browser or origin, and a page opened
+                       late still gets the draw (Soft Apps law 2).
+             LOCAL     the same JSON under DRAWN_KEY in localStorage, for a
+                       caller in this browser where no broker is reachable.
+
+           A bus message is mirrored into DRAWN_KEY, so there is one place to
+           read. A cell whose number has not been called cannot be dabbed, which
            is what turns two independent pages into one game.
 
-           When the key is absent -- the cards opened on their own -- every number
-           is dabbable, because a card with no caller is still a card. */
+           When there is no draw -- the cards opened on their own, the caller
+           reset, or the draw is older than DRAWN_TTL_MS -- every number is
+           dabbable, because a card with no caller is still a card. */
         const DRAWN_KEY = 'apk.games.bingo.drawn';
+        const DRAWN_TOPIC = 'APK.audio/Games/Bingo/Drawn';
+        const DRAWN_TTL_MS = 12 * 60 * 60 * 1000;
 
         function calledNumbers() {
             try {
-                const raw = localStorage.getItem(DRAWN_KEY);
-                if (raw === null) return null;          // no caller: dab anything
-                const list = JSON.parse(raw);
-                return Array.isArray(list) ? list : null;
+                const saved = JSON.parse(localStorage.getItem(DRAWN_KEY) || 'null');
+                /* A bare array is the pre-timestamp format: a stale game. */
+                if (!saved || !Array.isArray(saved.drawn) || !Number.isFinite(saved.at)) return null;
+                if (Date.now() - saved.at >= DRAWN_TTL_MS) return null;
+                return saved.drawn;
             } catch (e) { return null; }
         }
 
-        /* Undab anything the caller has not called. Fires on the `storage` event,
-           which only reaches OTHER tabs -- exactly the caller-in-one-tab,
-           cards-in-another arrangement this is for. */
+        /* Undab anything the caller has not called, then re-check every card:
+           a BINGO! that rested on an undabbed number is no longer one. Runs on
+           the `storage` event (a caller in another tab of this browser) and on
+           every bus message. */
         function syncToCaller() {
             const called = calledNumbers();
             document.getElementById('callerState').innerText =
                 called === null ? "No caller — free dab"
                                 : `Caller: ${called.length} of 75 drawn`;
-            if (called === null) return;
-            document.querySelectorAll('.cell.marked').forEach(cell => {
-                if (cell.classList.contains('free-space')) return;
-                const n = parseInt(cell.innerText, 10);
-                if (!called.includes(n)) cell.classList.remove('marked');
-            });
+            if (called !== null) {
+                document.querySelectorAll('.cell.marked').forEach(cell => {
+                    if (cell.classList.contains('free-space')) return;
+                    const n = parseInt(cell.innerText, 10);
+                    if (!called.includes(n)) cell.classList.remove('marked');
+                });
+            }
+            checkAll();
+        }
+
+        function checkAll() {
+            document.querySelectorAll('.bingo-card').forEach(checkBingo);
         }
 
         window.addEventListener('storage', (e) => {
             if (e.key === DRAWN_KEY) syncToCaller();
         });
+
+        /* The bus half: subscribe to the caller's retained draw. Which broker:
+           a hand-set `oa_bus_url`, else the shell's answer when this page is in
+           the OS's iframe on the same origin, else ws(s)://<host>:9001 on a
+           bench origin, else none. mqtt.js is the shell's copy, never a CDN.
+           Every failure is silent: the localStorage half still works. */
+        (function joinBus() {
+            function brokerUrl() {
+                try { const o = localStorage.getItem('oa_bus_url'); if (o) return o; } catch (e) {}
+                try { if (window.parent !== window && window.parent.OS && window.parent.OS.brokerUrl) {
+                    const u = window.parent.OS.brokerUrl(); if (u) return u; } } catch (e) {}
+                const h = location.hostname;
+                if (!(h === 'localhost' || h === '127.0.0.1' || /^192\.168\./.test(h) || /^10\./.test(h))) return null;
+                return (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + h + ':9001';
+            }
+            function withLib(then) {
+                try { if (!window.mqtt && window.parent !== window && window.parent.mqtt) window.mqtt = window.parent.mqtt; } catch (e) {}
+                if (window.mqtt) return then();
+                const tryAt = (srcs) => {
+                    if (!srcs.length) return;
+                    const sc = document.createElement('script');
+                    sc.src = srcs[0];
+                    sc.onload = () => window.mqtt && then();
+                    sc.onerror = () => { sc.remove(); tryAt(srcs.slice(1)); };
+                    document.head.appendChild(sc);
+                };
+                tryAt(['/FrontEnd/vendor/mqtt.min.js', '/engine/vendor/mqtt.min.js']);
+            }
+            const url = brokerUrl();
+            if (!url) return;
+            withLib(() => {
+                try {
+                    const client = window.mqtt.connect(url, { reconnectPeriod: 5000, connectTimeout: 4000 });
+                    client.on('connect', () => client.subscribe(DRAWN_TOPIC, { qos: 0 }));
+                    client.on('error', () => {});
+                    client.on('message', (topic, message) => {
+                        if (topic !== DRAWN_TOPIC) return;
+                        const text = String(message);
+                        try {
+                            /* An empty retained message is the caller's RESET. */
+                            if (text) localStorage.setItem(DRAWN_KEY, text);
+                            else localStorage.removeItem(DRAWN_KEY);
+                        } catch (e) {}
+                        syncToCaller();
+                    });
+                } catch (e) {}
+            });
+        })();
 
         function getRandomNumbers(min, max, count) {
             let arr = [];
@@ -395,6 +462,10 @@
         function csvField(text) {
             return '"' + String(text).replace(/\s+/g, " ").trim().replace(/"/g, '""') + '"';
         }
+
+        /* A different win condition is a different question about the same
+           dabs: answer it now, not at the next click. */
+        document.getElementById('gameMode').addEventListener('change', checkAll);
 
         // Run on load
         initGame();
