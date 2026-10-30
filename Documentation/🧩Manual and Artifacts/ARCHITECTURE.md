@@ -6,7 +6,7 @@ One file, `index.html`: inline CSS, markup and one `<script>`. No build; mqtt.js
 
 * Three cards are dealt on load (`initGame()`): each column draws five distinct numbers from its band (B 1–15 … O 61–75); the centre is a pre-dabbed free space.
 * Click a cell to dab or un-dab it. With a caller running, an uncalled number flashes (`not-called`) and is not dabbed.
-* CHOOSE GAME: Any 1 Line (row or column), Two Horizontal Lines, Two Vertical Lines, Full House. A winning card shows BINGO!.
+* CHOOSE GAME: Any 1 Line (row, column or diagonal), Two Horizontal Lines, Two Vertical Lines, Full House. A winning card shows BINGO!.
 * Export to Sheets downloads `anthony_bingo_cards.csv` (`Card Number,B,I,N,G,O`, five rows per card).
 * NEW GAME needs three presses.
 

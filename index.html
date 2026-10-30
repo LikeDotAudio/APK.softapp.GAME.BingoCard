@@ -360,7 +360,7 @@
                     cell.className = 'cell';
                     
                     if (r === 2 && c === 2) {
-                        cell.innerHTML = "FREE<br>0993";
+                        cell.innerText = "FREE";
                         cell.classList.add('free-space', 'marked');
                     } else {
                         cell.innerText = cols[letter][r];
@@ -405,8 +405,14 @@
                 if(colMarked) cols++;
             }
 
+            // Diagonal Check: the two corner-to-corner lines through the free space.
+            const on = (r, c) => matrix[r][c].classList.contains('marked');
+            let diags = 0;
+            if([0,1,2,3,4].every(i => on(i, i))) diags++;
+            if([0,1,2,3,4].every(i => on(i, 4 - i))) diags++;
+
             let won = false;
-            if(mode === 'line' && (rows > 0 || cols > 0)) won = true;
+            if(mode === 'line' && (rows > 0 || cols > 0 || diags > 0)) won = true;
             if(mode === '2lines' && rows >= 2) won = true;
             if(mode === '2vertical' && cols >= 2) won = true;
             if(mode === 'blackout' && rows === 5) won = true;
@@ -457,7 +463,7 @@
         }
 
         /* RFC 4180: quote every field and double any quote inside it. The FREE
-           cell reads "FREE 0993" today, but a card label is free text and one
+           cell reads "FREE" today, but a card label is free text and one
            comma in it silently shifts every column to its right. */
         function csvField(text) {
             return '"' + String(text).replace(/\s+/g, " ").trim().replace(/"/g, '""') + '"';

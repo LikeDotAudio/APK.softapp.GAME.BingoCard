@@ -21,14 +21,14 @@ Everything below is in `index.html`.
 
 - **Three cards**, always (`initGame()`). Each column draws five distinct numbers from its range —
   B 1–15, I 16–30, N 31–45, G 46–60, O 61–75 — laid top to bottom. The centre cell is a
-  pre-dabbed free space labelled `FREE 0993`.
+  pre-dabbed free space labelled `FREE`.
 - **Dab** by clicking a cell; clicking again un-dabs it.
 - **Win check** after every dab, every caller update and every change of the `CHOOSE GAME`
   selector, per card:
 
   | Option | Wins when |
   |---|---|
-  | Any 1 Line | any full row or full column (diagonals do not count) |
+  | Any 1 Line | any full row, full column or corner-to-corner diagonal |
   | Two Horizontal Lines | two or more full rows |
   | Two Vertical Lines | two or more full columns |
   | Full House (Blackout) | all five rows full |
@@ -86,9 +86,7 @@ no longer stands, degrades to free dab, and writes honest CSV.
 
 ## Loose ends
 
-- "Any 1 Line" ignores diagonals; `checkBingo()` counts rows and columns only.
-- The free space reads `FREE 0993`; nothing in the repo says what `0993` is, and it is exported
-  into the CSV.
+- None known.
 
 <!-- wiki:smoke -->
 **Smoke test** — ✅ PASS 2/2 since 2026-10-30 12:51 EDT — [results](Documentation/%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md)
