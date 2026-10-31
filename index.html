@@ -228,21 +228,20 @@
            The topic, the version and the reading rule are the monorepo's
            contract (contracts/src/games-rule.ts, vendored as APKContracts): a
            payload it refuses — a newer schemaVersion, a repeated ball, the old
-           bare array — reads as no caller. The key and the TTL are held equal
-           to GAME.bingo's by the GAMES parent's test/bingo-pair.test.js.
+           bare array — reads as no caller. The local key and the 12 h TTL
+           (bingoDrawnIsLive) are the contract's too, so both halves share them.
 
            When there is no draw -- the cards opened on their own, the caller
-           reset, or the draw is older than DRAWN_TTL_MS -- every number is
+           reset, or the draw is no longer live (12 h) -- every number is
            dabbable, because a card with no caller is still a card. */
         const Drawn = window.APKContracts;
-        const DRAWN_KEY = 'apk.games.bingo.drawn';
+        const DRAWN_KEY = Drawn.BINGO_DRAWN_STORAGE_KEY;
         const DRAWN_TOPIC = Drawn.Topics.games.bingoDrawn();
-        const DRAWN_TTL_MS = 12 * 60 * 60 * 1000;
 
         /* The called balls in `text`, or null for no caller. */
         function readCalled(text, now) {
             const doc = Drawn.parseBingoDrawn(text || '');
-            return doc && now - doc.at < DRAWN_TTL_MS ? doc.drawn : null;
+            return doc && Drawn.bingoDrawnIsLive(doc.at, now) ? doc.drawn : null;
         }
 
         function calledNumbers() {

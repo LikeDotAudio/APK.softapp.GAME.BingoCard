@@ -20,7 +20,7 @@ One page, `index.html`: inline CSS, markup and one inline `<script>`, after two 
 | Sync | `syncToCaller()` | Status line (`No caller — free dab` / `Caller: n of 75 drawn`), un-dab uncalled cells, `checkAll()`. Fired by the `storage` event and by every bus message. |
 | Bus | `APKBus.connect().subscribe()` | The broker choice, the shell handshake, mqtt.js and resubscribing after a reconnect are the helper's (`/FrontEnd/shared/apk-bus.js`). Each message on `Topics.games.bingoDrawn()` is mirrored into the local key (empty → key removed), then `syncToCaller()`. |
 
-The payload contract is BingoDrawn in the monorepo's `contracts/` (see GAME.bingo's ARCHITECTURE page). The topic comes from it; the local key and the 12 h TTL are still a constant in each page, and `GAMES/test/bingo-pair.test.js` fails if they diverge.
+The payload contract is BingoDrawn in the monorepo's `contracts/` (see GAME.bingo's ARCHITECTURE page). The topic, the local key (`BINGO_DRAWN_STORAGE_KEY`) and the 12 h TTL (`bingoDrawnIsLive`) all come from it; `GAMES/test/bingo-pair.test.js` checks both pages take them from the contract.
 
 ## The manifest's `topic`
 
