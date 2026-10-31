@@ -10,7 +10,7 @@
 | **Launcher tile** | Games → Chance, "Bingo Cards", 🎟️ |
 | **Served path** | `APK:Softapps/GAMES/GAME.BingoCard/index.html` |
 | **On disk** | `PODS/POD.THIN/Softapps/GAMES/GAME.BingoCard/` (its own git repo, a submodule of the Softapps tree) |
-| **Code** | `index.html` — inline CSS and script, no build; talks only to the bench broker, when there is one |
+| **Code** | `index.html` — inline CSS and script, no build; `vendor/apk-contracts/apk-contracts.global.js` (the Drawn contract, vendored); the shell's `/FrontEnd/shared/apk-bus.js` for the bus; `test/rules.test.js` |
 | **Wiki** | [Documentation/README.md](Documentation/README.md) — principles, architecture, delivery |
 
 ---
@@ -44,10 +44,14 @@ Cards are not saved; a reload deals new ones.
 
 ### Joining the caller
 
-The caller ([`GAME.bingo`](../GAME.bingo/README.md)) publishes its draw, `{"drawn":[…],"at":<ms>}`,
-retained on `APK.audio/Games/Bingo/Drawn`; this page subscribes (same broker choice as the caller)
-and mirrors each message into `localStorage['apk.games.bingo.drawn']`, which a caller in the same
-browser also writes when there is no broker.
+The caller ([`GAME.bingo`](../GAME.bingo/README.md)) publishes its draw as the **BingoDrawn**
+contract, `{"schemaVersion":1,"drawn":[…],"at":<ms>}`, retained on `APK.audio/Games/Bingo/Drawn`.
+This page subscribes through the shell's softapp bus helper `/FrontEnd/shared/apk-bus.js` (the same
+broker choice as the caller: `oa_bus_url`, the OS shell's own session when framed, a same-origin
+gateway on a bench address) and mirrors each message into `localStorage['apk.games.bingo.drawn']`,
+which a caller in the same browser also writes when there is no broker. It reads the payload with
+the contract's own `parseBingoDrawn` (vendored as `vendor/apk-contracts/`), so a payload the
+contract refuses — a newer `schemaVersion`, a repeated ball, the old bare array — means no caller.
 
 - **No draw** (none yet, reset, older than 12 h) — `No caller — free dab`; any number can be dabbed.
 - **A draw** — `Caller: n of 75 drawn`; an uncalled number flashes (`not-called`) and is not dabbed.
@@ -72,8 +76,13 @@ reaches it only after `PODS/POD.manager/MANAGER.Docktor/K8/up-stack.sh WEB.Front
 
 ## Test it
 
-There are no automated tests in this repo. The headless-Chrome checks run on 2026-10-30 are listed
-in [Delivery](Documentation/🌍Publishing/DELIVERY.md).
+`node --test` in this folder (Node 18+, no dependencies). `test/rules.test.js` runs the vendored
+contract and the page's inline script in one `vm` (stub DOM, in-memory `localStorage`, a fake
+`APKBus`) and checks the win rules `isWin()` (every row, column and diagonal for *Any 1 Line*, two
+rows, two columns, full house), the deal (`getRandomNumbers()`), `readCalled()` against the
+contract, the subscription topic, and that a bus message is mirrored and RESET clears it. That these
+cards read what the real caller publishes is tested in the parent, `GAMES/test/bingo-pair.test.js`.
+The headless-Chrome checks run on 2026-10-30 are listed in [Delivery](Documentation/🌍Publishing/DELIVERY.md).
 
 ---
 

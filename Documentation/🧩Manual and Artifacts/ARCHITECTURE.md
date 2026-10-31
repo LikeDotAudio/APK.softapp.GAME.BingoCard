@@ -1,6 +1,6 @@
 # Architecture — Bingo Cards
 
-One file, `index.html`: inline CSS, markup and one `<script>`. No build; mqtt.js only when a broker is reachable.
+One page, `index.html`: inline CSS, markup and one inline `<script>`, after two script tags — the vendored contract `vendor/apk-contracts/apk-contracts.global.js` (`window.APKContracts`) and the shell's bus helper `/FrontEnd/shared/apk-bus.js` (`window.APKBus`). No build.
 
 ## Using it
 
@@ -15,9 +15,17 @@ One file, `index.html`: inline CSS, markup and one `<script>`. No build; mqtt.js
 | Piece | Where | What |
 | --- | --- | --- |
 | Deal | `initGame()`, `createBingoCard()`, `getRandomNumbers()` | Builds 3 × 25 cells; the click handler consults `calledNumbers()`. |
-| Win check | `checkBingo(card)`, `checkAll()` | Counts full rows and columns per the selected mode; toggles `.win-tag`. Runs after every dab, after every caller update, and on a mode change. |
-| Caller state | `calledNumbers()` | Reads `localStorage['apk.games.bingo.drawn']`: `{drawn, at}` younger than 12 h → the list; anything else → null (free dab). |
+| Win check | `isWin(marked, mode)`, `checkBingo(card)`, `checkAll()` | `isWin` is the pure rule over a 5×5 boolean grid (any line incl. diagonals, two rows, two columns, full house); `checkBingo` reads the dabs and toggles `.win-tag`. Runs after every dab, after every caller update, and on a mode change. |
+| Caller state | `calledNumbers()`, `readCalled()` | Reads `localStorage['apk.games.bingo.drawn']` with the contract's `parseBingoDrawn`: a BingoDrawn v1 document younger than 12 h → the list; anything else → null (free dab). |
 | Sync | `syncToCaller()` | Status line (`No caller — free dab` / `Caller: n of 75 drawn`), un-dab uncalled cells, `checkAll()`. Fired by the `storage` event and by every bus message. |
-| Bus | `joinBus()` | Same broker and library choice as the caller (`oa_bus_url` → `parent.OS.brokerUrl()` → `ws(s)://<bench host>:9001`; `parent.mqtt` → `/FrontEnd/vendor/mqtt.min.js`). Each message on the topic is mirrored into the local key (empty → key removed), then `syncToCaller()`. |
+| Bus | `APKBus.connect().subscribe()` | The broker choice, the shell handshake, mqtt.js and resubscribing after a reconnect are the helper's (`/FrontEnd/shared/apk-bus.js`). Each message on `Topics.games.bingoDrawn()` is mirrored into the local key (empty → key removed), then `syncToCaller()`. |
 
-The payload contract is in GAME.bingo's ARCHITECTURE page; both pages carry the same three constants (`DRAWN_KEY`, `DRAWN_TOPIC`, `DRAWN_TTL_MS`).
+The payload contract is BingoDrawn in the monorepo's `contracts/` (see GAME.bingo's ARCHITECTURE page). The topic comes from it; the local key and the 12 h TTL are still a constant in each page, and `GAMES/test/bingo-pair.test.js` fails if they diverge.
+
+## The manifest's `topic`
+
+`display.json`'s `topic` (`APK.audio/Gui/Display/Games_BingoCard`) is the shell's address for the WINDOW (WEB.OsApi `server.py` defaults it; the desktop card shows it), not the game's channel.
+
+## Tests
+
+`node --test` runs `test/rules.test.js` (12 cases).

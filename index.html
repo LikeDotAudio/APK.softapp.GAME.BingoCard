@@ -202,11 +202,18 @@
         <button id="clearBtn" class="new-game-btn" onclick="confirmReset()">NEW GAME</button>
     </div>
 
+    <!-- The Drawn contract (topic + payload rule), vendored from the monorepo's
+         contracts/generated/web by .apk.scripts/vendor_contract_web.py and held
+         to it by `check.sh webtokens`; and the one softapp bus helper the shell
+         serves. Off disk the second does not load and the cards play alone. -->
+    <script src="vendor/apk-contracts/apk-contracts.global.js"></script>
+    <script src="/FrontEnd/shared/apk-bus.js"></script>
     <script>
         let resetCounter = 0;
 
-        /* The caller half of this game (Games_Bingo) publishes its draw order,
-           {"drawn":[…],"at":<ms>}, two ways and this page reads both:
+        /* The caller half of this game (Games_Bingo) publishes its draw order —
+           the BingoDrawn contract, {"schemaVersion":1,"drawn":[…],"at":<ms>} —
+           two ways and this page reads both:
 
              THE BUS   retained on DRAWN_TOPIC, so these cards join a caller on
                        another machine, browser or origin, and a page opened
@@ -218,21 +225,30 @@
            read. A cell whose number has not been called cannot be dabbed, which
            is what turns two independent pages into one game.
 
+           The topic, the version and the reading rule are the monorepo's
+           contract (contracts/src/games-rule.ts, vendored as APKContracts): a
+           payload it refuses — a newer schemaVersion, a repeated ball, the old
+           bare array — reads as no caller. The key and the TTL are held equal
+           to GAME.bingo's by the GAMES parent's test/bingo-pair.test.js.
+
            When there is no draw -- the cards opened on their own, the caller
            reset, or the draw is older than DRAWN_TTL_MS -- every number is
            dabbable, because a card with no caller is still a card. */
+        const Drawn = window.APKContracts;
         const DRAWN_KEY = 'apk.games.bingo.drawn';
-        const DRAWN_TOPIC = 'APK.audio/Games/Bingo/Drawn';
+        const DRAWN_TOPIC = Drawn.Topics.games.bingoDrawn();
         const DRAWN_TTL_MS = 12 * 60 * 60 * 1000;
 
+        /* The called balls in `text`, or null for no caller. */
+        function readCalled(text, now) {
+            const doc = Drawn.parseBingoDrawn(text || '');
+            return doc && now - doc.at < DRAWN_TTL_MS ? doc.drawn : null;
+        }
+
         function calledNumbers() {
-            try {
-                const saved = JSON.parse(localStorage.getItem(DRAWN_KEY) || 'null');
-                /* A bare array is the pre-timestamp format: a stale game. */
-                if (!saved || !Array.isArray(saved.drawn) || !Number.isFinite(saved.at)) return null;
-                if (Date.now() - saved.at >= DRAWN_TTL_MS) return null;
-                return saved.drawn;
-            } catch (e) { return null; }
+            let text = null;
+            try { text = localStorage.getItem(DRAWN_KEY); } catch (e) {}
+            return readCalled(text, Date.now());
         }
 
         /* Undab anything the caller has not called, then re-check every card:
@@ -262,43 +278,19 @@
             if (e.key === DRAWN_KEY) syncToCaller();
         });
 
-        /* The bus half: subscribe to the caller's retained draw. Which broker:
-           a hand-set `oa_bus_url`, else the shell's answer when this page is in
-           the OS's iframe on the same origin, else ws(s)://<host>:9001 on a
-           bench origin, else none. mqtt.js is the shell's copy, never a CDN.
-           Every failure is silent: the localStorage half still works. */
-        (function joinBus() {
-            function brokerUrl() {
-                try { const o = localStorage.getItem('oa_bus_url'); if (o) return o; } catch (e) {}
-                try { if (window.parent !== window && window.parent.OS && window.parent.OS.brokerUrl) {
-                    const u = window.parent.OS.brokerUrl(); if (u) return u; } } catch (e) {}
-                const h = location.hostname;
-                if (!(h === 'localhost' || h === '127.0.0.1' || /^192\.168\./.test(h) || /^10\./.test(h))) return null;
-                return (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + h + ':9001';
-            }
-            function withLib(then) {
-                try { if (!window.mqtt && window.parent !== window && window.parent.mqtt) window.mqtt = window.parent.mqtt; } catch (e) {}
-                if (window.mqtt) return then();
-                const tryAt = (srcs) => {
-                    if (!srcs.length) return;
-                    const sc = document.createElement('script');
-                    sc.src = srcs[0];
-                    sc.onload = () => window.mqtt && then();
-                    sc.onerror = () => { sc.remove(); tryAt(srcs.slice(1)); };
-                    document.head.appendChild(sc);
-                };
-                tryAt(['/FrontEnd/vendor/mqtt.min.js', '/engine/vendor/mqtt.min.js']);
-            }
-            const url = brokerUrl();
-            if (!url) return;
-            withLib(() => {
-                try {
-                    const client = window.mqtt.connect(url, { reconnectPeriod: 5000, connectTimeout: 4000 });
-                    client.on('connect', () => client.subscribe(DRAWN_TOPIC, { qos: 0 }));
-                    client.on('error', () => {});
-                    client.on('message', (topic, message) => {
-                        if (topic !== DRAWN_TOPIC) return;
-                        const text = String(message);
+        /* The bus half: subscribe to the caller's retained draw, through the
+           shell's one softapp bus helper (/FrontEnd/shared/apk-bus.js,
+           WEB.Frontend-Assets). It picks the broker (oa_bus_url, the OS shell's
+           own session when framed, a same-origin gateway on a bench address —
+           loopback, 10/8, 172.16/12, 192.168/16, .local — never a public broker
+           unasked), loads the one vendored mqtt.js and restates the
+           subscription after every reconnect. No helper or no broker: the
+           localStorage half still works, silently. */
+        if (window.APKBus) {
+            window.APKBus.connect({ clientId: 'bingo-cards-' + Math.random().toString(16).slice(2) })
+                .then((link) => {
+                    if (!link) return;
+                    link.subscribe(DRAWN_TOPIC, (topic, text) => {
                         try {
                             /* An empty retained message is the caller's RESET. */
                             if (text) localStorage.setItem(DRAWN_KEY, text);
@@ -306,10 +298,11 @@
                         } catch (e) {}
                         syncToCaller();
                     });
-                } catch (e) {}
-            });
-        })();
+                })
+                .catch(() => {});
+        }
 
+        /* `count` distinct whole numbers in min..max (a card column). */
         function getRandomNumbers(min, max, count) {
             let arr = [];
             while(arr.length < count) {
@@ -382,41 +375,32 @@
             }
         }
 
+        /* THE WIN RULES, pure: `marked` is the card as 5 rows of 5 booleans
+           (the free space counts as marked), `mode` is the Game Mode select.
+             line       any full row, column or corner-to-corner diagonal
+             2lines     two full rows
+             2vertical  two full columns
+             blackout   every cell
+           test/rules.test.js runs this out of the page's own script. */
+        function isWin(marked, mode) {
+            const on = (r, c) => !!marked[r][c];
+            const five = [0, 1, 2, 3, 4];
+            const rows = five.filter(r => five.every(c => on(r, c))).length;
+            const cols = five.filter(c => five.every(r => on(r, c))).length;
+            const diags = (five.every(i => on(i, i)) ? 1 : 0) + (five.every(i => on(i, 4 - i)) ? 1 : 0);
+            if (mode === 'line') return rows > 0 || cols > 0 || diags > 0;
+            if (mode === '2lines') return rows >= 2;
+            if (mode === '2vertical') return cols >= 2;
+            if (mode === 'blackout') return rows === 5;
+            return false;
+        }
+
         function checkBingo(card) {
             const cells = Array.from(card.querySelectorAll('.cell'));
             const mode = document.getElementById('gameMode').value;
-            const matrix = [];
-            while(cells.length) matrix.push(cells.splice(0,5));
-
-            let rows = 0;
-            let cols = 0;
-
-            // Row Check
-            matrix.forEach(row => {
-                if(row.every(cell => cell.classList.contains('marked'))) rows++;
-            });
-
-            // Column Check
-            for(let c=0; c<5; c++) {
-                let colMarked = true;
-                for(let r=0; r<5; r++) {
-                    if(!matrix[r][c].classList.contains('marked')) colMarked = false;
-                }
-                if(colMarked) cols++;
-            }
-
-            // Diagonal Check: the two corner-to-corner lines through the free space.
-            const on = (r, c) => matrix[r][c].classList.contains('marked');
-            let diags = 0;
-            if([0,1,2,3,4].every(i => on(i, i))) diags++;
-            if([0,1,2,3,4].every(i => on(i, 4 - i))) diags++;
-
-            let won = false;
-            if(mode === 'line' && (rows > 0 || cols > 0 || diags > 0)) won = true;
-            if(mode === '2lines' && rows >= 2) won = true;
-            if(mode === '2vertical' && cols >= 2) won = true;
-            if(mode === 'blackout' && rows === 5) won = true;
-
+            const marked = [];
+            while (cells.length) marked.push(cells.splice(0, 5).map(cell => cell.classList.contains('marked')));
+            const won = isWin(marked, mode);
             card.querySelector('.win-tag').style.display = won ? 'block' : 'none';
         }
 

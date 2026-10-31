@@ -4,7 +4,7 @@ How `GAME.BingoCard` is built, checked and shipped, and where it lands.
 
 ## Build and check
 
-There is no build: `index.html` and `display.json` are served as they sit in the repo. There is no CI workflow and no test suite in this repo. The check used on 2026-10-30 was a scripted headless-Chrome run (Chrome DevTools Protocol) of the page, asserting on the DOM and on page errors:
+There is no build: `index.html` and `display.json` are served as they sit in the repo. There is no CI workflow; the unit tests are `node --test` in this folder (`test/rules.test.js`), and the caller–cards agreement test is the parent's `node --test` (`GAMES/test/bingo-pair.test.js`). The check used on 2026-10-30 was a scripted headless-Chrome run (Chrome DevTools Protocol) of the page, asserting on the DOM and on page errors:
 
 * fill a row in free-dab mode (BINGO! shows), then let the caller's draw hold only one of its numbers: the tag goes to `none` (it stayed `block` before);
 * with a row dabbed, switch CHOOSE GAME to Full House: the tag goes to `none` at once (before, only on the next dab);
@@ -20,5 +20,14 @@ There is no public live URL: no workflow publishes this repo to a site.
 
 ## Not automated
 
-* No tests and no CI: the headless-Chrome check above is run by hand.
+* No CI: `node --test` (here and in GAMES) and the headless-Chrome check above are run by hand; `check.sh webtokens` holds the vendored contract to the source.
 * Pushing, bumping the parent pointers and rebuilding the web-static image are manual steps.
+
+## Delivered from the 2026-10-30 audit
+
+GAME.BingoCard is the cards half of a two-tile game in the APK:OS Launch Pad (Games → Chance), served from the web-static image; its caller is GAME.bingo.
+
+- **One shared softapp bus helper** — the inline `joinBus()` (broker URL guess + script-tag mqtt.js loader) is gone; the page loads `/FrontEnd/shared/apk-bus.js` (WEB.Frontend-Assets, foundation W09) and subscribes with `APKBus.connect().subscribe()`, still silent with no broker. The helper restates the subscription after a reconnect. Live after `up-stack.sh WEB.Frontend-Assets`.
+- **Drawn contract written down once, with a version** — topic and reader come from the monorepo's BingoDrawn contract (`contracts/src/games-rule.ts`, foundation W01), vendored as `vendor/apk-contracts/apk-contracts.global.js` (drift-checked by `check.sh webtokens`); the caller now sends `schemaVersion: 1`, and `parseBingoDrawn` refuses any other version, so the cards check it. The local key and TTL are pinned equal to the caller's by `GAMES/test/bingo-pair.test.js` (contract constants: handoff filed to `contracts/`).
+- **Win rules and draw tested** — `isWin(marked, mode)` pulled out of `checkBingo()`; `test/rules.test.js` (`node --test`, 12 cases): every row/column/diagonal for Any 1 Line, two rows, two columns, full house, the deal ranges, `readCalled()` against the contract, the subscription topic, mirror and RESET. (There is no four-corners mode in the page; the "undab on call" step is DOM-only and covered by the headless-Chrome check.) 12/12 pass.
+- **`172.16.0.0/12` as a bench origin** — the page's own fallback is gone; `apk-bus.js`'s `isBenchHost()` includes `172.16/12` (and loopback, 10/8, 192.168/16, `.local`).
