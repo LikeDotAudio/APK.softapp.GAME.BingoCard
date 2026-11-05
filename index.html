@@ -208,6 +208,9 @@
          serves. Off disk the second does not load and the cards play alone. -->
     <script src="vendor/apk-contracts/apk-contracts.global.js"></script>
     <script src="/FrontEnd/shared/apk-bus.js"></script>
+    <!-- THE ONE SOFTAPP CLIENT (vendored): the ? help panel (F1) and the
+         what-happened / why / do-this card when the broker or storage fails. -->
+    <script src="vendor/apk-softapp/apk-softapp.js"></script>
     <script>
         let resetCounter = 0;
 
@@ -234,7 +237,10 @@
            When there is no draw -- the cards opened on their own, the caller
            reset, or the draw is no longer live (12 h) -- every number is
            dabbable, because a card with no caller is still a card. */
+        const SDK = window.APKSoftapp;
         const Drawn = window.APKContracts;
+        if (!Drawn && SDK) SDK.showProblem('sdk_missing', { subject: 'Bingo Cards',
+            detail: 'vendor/apk-contracts/apk-contracts.global.js did not load, so the cards cannot read the caller\'s draw.' });
         const DRAWN_KEY = Drawn.BINGO_DRAWN_STORAGE_KEY;
         const DRAWN_TOPIC = Drawn.Topics.games.bingoDrawn();
 
@@ -244,9 +250,22 @@
             return doc && Drawn.bingoDrawnIsLive(doc.at, now) ? doc.drawn : null;
         }
 
+        /* Where this browser will not keep the draw (storage blocked or full),
+           the last bus message is held here instead, so a caller on the bus
+           still constrains the dabs. */
+        let storageFailed = false, heldText = null;
+        function storageProblem(e) {
+            if (storageFailed) return;
+            storageFailed = true;
+            if (SDK) SDK.showProblem(e && e.name === 'QuotaExceededError' ? 'storage_full' : 'permission_denied', {
+                subject: 'Bingo Cards', detail: 'The caller\'s draw could not be kept in this browser (' + ((e && e.message) || e) + ').',
+                fix: ['The cards still follow a caller on the bus; a caller in another tab of this browser without a broker cannot reach them.'],
+            });
+        }
         function calledNumbers() {
             let text = null;
-            try { text = localStorage.getItem(DRAWN_KEY); } catch (e) {}
+            if (storageFailed) text = heldText;
+            else { try { text = localStorage.getItem(DRAWN_KEY); } catch (e) { storageProblem(e); text = heldText; } }
             return readCalled(text, Date.now());
         }
 
@@ -284,22 +303,43 @@
            loopback, 10/8, 172.16/12, 192.168/16, .local — never a public broker
            unasked), loads the one vendored mqtt.js and restates the
            subscription after every reconnect. No helper or no broker: the
-           localStorage half still works, silently. */
-        if (window.APKBus) {
+           localStorage half still works, silently (an unreachable one says so). */
+        /* A broker that was found but cannot be reached, or that drops, says
+           so once on a card, cleared when the link comes back. No broker for
+           this page at all (off disk, the public site) is normal and quiet. */
+        let busCard = null, busEverUp = false;
+        const STILL_LOCAL = 'A caller in another tab of this same browser still reaches these cards (shared storage).';
+        function busWarn(code, detail, onRetry) {
+            if (busCard || !SDK || !SDK.showProblem) return;
+            busCard = SDK.showProblem(code, { subject: 'Bingo Cards', detail, onRetry, fix: [STILL_LOCAL],
+                onClose: () => { busCard = null; } });
+        }
+        function connectBus() {
             window.APKBus.connect({ clientId: 'bingo-cards-' + Math.random().toString(16).slice(2) })
                 .then((link) => {
                     if (!link) return;
+                    if (link.on) {
+                        link.on('connect', () => { busEverUp = true; if (busCard && busCard.remove) busCard.remove(); busCard = null; });
+                        link.on('close', () => busWarn(busEverUp ? 'bus_disconnected' : 'broker_unreachable',
+                            'Broker ' + (link.url || '(unknown)') + ' — the page keeps trying every few seconds and catches up on the draw when it is back.'));
+                    }
+                    if (link.connected) busEverUp = true;
                     link.subscribe(DRAWN_TOPIC, (topic, text) => {
-                        try {
-                            /* An empty retained message is the caller's RESET. */
-                            if (text) localStorage.setItem(DRAWN_KEY, text);
-                            else localStorage.removeItem(DRAWN_KEY);
-                        } catch (e) {}
+                        heldText = text || null;
+                        if (!storageFailed) {
+                            try {
+                                /* An empty retained message is the caller's RESET. */
+                                if (text) localStorage.setItem(DRAWN_KEY, text);
+                                else localStorage.removeItem(DRAWN_KEY);
+                            } catch (e) { storageProblem(e); }
+                        }
                         syncToCaller();
                     });
                 })
-                .catch(() => {});
+                .catch((err) => busWarn('broker_unreachable', 'The bus helper could not start: ' + ((err && err.message) || err),
+                    () => { busCard = null; connectBus(); }));
         }
+        if (window.APKBus) connectBus();
 
         /* `count` distinct whole numbers in min..max (a card column). */
         function getRandomNumbers(min, max, count) {
@@ -434,15 +474,21 @@
                 csv += "\n";
             });
 
-            const blob = new Blob([csv], { type: 'text/csv' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'anthony_bingo_cards.csv';
-            a.click();
-            /* The blob outlives the document until this runs. One export was
-               harmless; the button is pressable as often as you like. */
-            URL.revokeObjectURL(url);
+            try {
+                const blob = new Blob([csv], { type: 'text/csv' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'anthony_bingo_cards.csv';
+                a.click();
+                /* The blob outlives the document until this runs. One export was
+                   harmless; the button is pressable as often as you like. */
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                if (!SDK) throw e;
+                SDK.showProblem('save_failed', { subject: 'Export to Sheets', detail: (e && e.message) || String(e), onRetry: exportToCSV,
+                    fix: ['If the cards are open inside a launcher window, open GAME.BingoCard/index.html in its own tab and export there.'] });
+            }
         }
 
         /* RFC 4180: quote every field and double any quote inside it. The FREE
@@ -455,6 +501,29 @@
         /* A different win condition is a different question about the same
            dabs: answer it now, not at the next click. */
         document.getElementById('gameMode').addEventListener('change', checkAll);
+
+        /* What the page takes in, puts out and lets you do: the ? button (F1). */
+        if (SDK && SDK.describe) SDK.describe({
+            name: 'Bingo Cards',
+            does: 'Three random 5×5 bingo cards to dab. With a Bingo Caller running, only called numbers can be dabbed; with none, every number can.',
+            inputs: [
+                { name: 'The caller\'s draw', from: 'the Bingo Caller, retained on the bus (any machine)', kind: 'bus', topic: Drawn ? DRAWN_TOPIC : '' },
+                { name: 'The caller\'s draw (same browser)', from: 'this browser\'s storage, written by a Bingo Caller tab here', kind: 'storage' },
+                { name: 'Game', from: 'the CHOOSE GAME select: Any 1 Line, Two Horizontal Lines, Two Vertical Lines, Full House' },
+            ],
+            outputs: [
+                { name: 'BINGO! tag', to: 'on each card that meets the chosen game' },
+                { name: 'Caller state', to: 'the header: "No caller — free dab" or how many of 75 are drawn' },
+                { name: 'Cards as CSV', to: 'a download, anthony_bingo_cards.csv (Export to Sheets)', kind: 'file' },
+            ],
+            controls: [
+                { name: 'Card cell', how: 'click / tap to dab or undab; an uncalled number shakes and stays clear' },
+                { name: 'CHOOSE GAME', how: 'pick the win condition; every card is re-checked at once' },
+                { name: 'Export to Sheets', how: 'click: downloads the three cards as CSV' },
+                { name: 'NEW GAME', how: 'click three times (REALLY CLEAR? / ARE YOU SURE?) to deal three new cards' },
+            ],
+            problems: ['save_failed', 'storage_full', 'permission_denied', 'sdk_missing'],
+        });
 
         // Run on load
         initGame();
