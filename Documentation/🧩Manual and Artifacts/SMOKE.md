@@ -4,13 +4,13 @@ Is `GAME.BingoCard` deployed? Written by `.apk.scripts/smoke.py` from the module
 
 ← [Wiki home](../README.md)
 
-**❌ FAIL** — 1/2 checks, since 2026-11-12 00:16 EST
+**✅ PASS** — 2/2 checks, since 2026-11-12 00:40 EST
 
 | Check | Target | Result | Detail |
 |---|---|---|---|
-| pushed | [APK.softapp.GAME.BingoCard](https://github.com/LikeDotAudio/APK.softapp.GAME.BingoCard.git) | ❌ | 1 commit(s) not pushed |
+| pushed | [APK.softapp.GAME.BingoCard](https://github.com/LikeDotAudio/APK.softapp.GAME.BingoCard.git) | ✅ | HEAD is on origin |
 | web | [index.html](https://apk.audio/APK%3ASoftapps/GAMES/GAME.BingoCard/index.html) | ✅ | HTTP 200 |
 
 Re-run: `python3 .apk.scripts/smoke.py PODS/POD.THIN/Softapps/GAMES/GAME.BingoCard`
 
-<!-- smoke:sig d0e2303bdac1 since 2026-11-12 00:16 EST -->
+<!-- smoke:sig 3ac9bd284d88 since 2026-11-12 00:40 EST -->
