@@ -22,3 +22,19 @@
 ## Launcher manifest
 
 `display.json`: id `Games_BingoCard`, group `Games`, sub-group `Chance`, `kind: web`, `class: artifact`, topic `APK.audio/Gui/Display/Games_BingoCard` (the window address; the page publishes nothing on it).
+
+## Bus client and page rules
+
+| Item | Content | Kept at |
+|---|---|---|
+| `APKBus.connect({clientId})` | client id `bingo-cards-<random hex>`; uses `on`, `connected`, `url`, `subscribe(topic, cb)` | `index.html:318` |
+| Problems raised for the bus | `broker_unreachable`, `bus_disconnected` | `index.html:323` |
+| `storage` event | a change of the draw key re-checks the cards | `index.html:295` |
+| Card columns | B 1-15, I 16-30, N 31-45, G 46-60, O 61-75; free centre | `index.html:381` |
+| CSV layout | five rows a card with the card number 1-3 first, one empty line after each card | `index.html:465` |
+
+## Audit coverage
+
+Read in full: `index.html` (without its style sheet), `display.json`, `test/rules.test.js`.
+
+Not read: the style sheet in `index.html`, the pictures, the vendored code in `vendor/`, `README.md` and the other pages in `Documentation/`.
