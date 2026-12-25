@@ -1,5 +1,7 @@
 # GAME.BingoCard — Bingo Cards
 
+Documentation: [Manual](Documentation/%F0%9F%A7%A9Manual%20and%20Artifacts/MANUAL.md) · [Contracts](Documentation/%F0%9F%A4%9DStandards%20and%20Protocols/CONTRACTS.md) · [Character](Documentation/%F0%9F%8F%9BPhilosophy/CHARACTER.md) · [Development ideas](Documentation/%F0%9F%92%A1Notes%20and%20Ideas/DEVELOPMENT-IDEAS.md)
+
 > 🎟️ Three 5×5 bingo cards in one HTML file: click to dab, four win conditions, CSV export.
 > The card half of a game whose caller is [`GAME.bingo`](../GAME.bingo/README.md); with the
 > caller running — over the bus, or in the same browser — only called numbers can be dabbed.
@@ -81,7 +83,7 @@ contract and the page's inline script in one `vm` (stub DOM, in-memory `localSto
 `APKBus`) and checks the win rules `isWin()` (every row, column and diagonal for *Any 1 Line*, two
 rows, two columns, full house), the deal (`getRandomNumbers()`), `readCalled()` against the
 contract, the subscription topic, and that a bus message is mirrored and RESET clears it. That these
-cards read what the real caller publishes is tested in the parent, `GAMES/test/bingo-pair.test.js`.
+cards read what the real caller publishes is tested in the parent, `GAMES/_tests/bingo-pair.test.js`.
 The headless-Chrome checks run on 2026-10-30 are listed in [Delivery](Documentation/🌍Publishing/DELIVERY.md).
 
 ---
